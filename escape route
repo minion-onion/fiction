@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>탈출 동선 — 중계고등학교</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700;900&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --bg: #0a0a0c;
+    --grid: #1a1a22;
+    --road: #1e1e2e;
+    --road-line: #2a2a3e;
+    --accent: #e8c96d;
+    --danger: #c0392b;
+    --safe: #27ae60;
+    --path: #e8c96d;
+    --text: #c8c8d4;
+    --dim: #5a5a6e;
+    --water: #1a2a3a;
+    --water-line: #1e3048;
+    --building: #141420;
+    --building-border: #252535;
+    --highlight: rgba(232, 201, 109, 0.08);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .header {
+    padding: 24px 32px 16px;
+    border-bottom: 1px solid #1e1e2e;
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+  }
+
+  .header-title {
+    font-family: 'Noto Sans KR', sans-serif;
+    font-weight: 900;
+    font-size: 18px;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+  }
+
+  .header-sub {
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: 0.1em;
+  }
+
+  .status-bar {
+    display: flex;
+    gap: 24px;
+    margin-left: auto;
+    align-items: center;
+  }
+
+  .status-item {
+    font-size: 10px;
+    color: var(--dim);
+    letter-spacing: 0.08em;
+  }
+
+  .status-item span {
+    color: var(--accent);
+  }
+
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    height: calc(100vh - 61px);
+  }
+
+  /* MAP */
+  .map-container {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  svg.map {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* grid background */
+  .grid-pattern {
+    stroke: var(--grid);
+    stroke-width: 0.5;
+  }
+
+  /* roads */
+  .road-main {
+    fill: var(--road);
+    stroke: var(--road-line);
+    stroke-width: 0.5;
+  }
+
+  .road-label {
+    fill: var(--dim);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+  }
+
+  /* buildings */
+  .building {
+    fill: var(--building);
+    stroke: var(--building-border);
+    stroke-width: 0.5;
+  }
+
+  .building-school {
+    fill: #16162a;
+    stroke: #2a2a5a;
+    stroke-width: 1;
+  }
+
+  .building-key {
+    fill: #1a2016;
+    stroke: #2a3a22;
+    stroke-width: 1;
+  }
+
+  /* water */
+  .water {
+    fill: var(--water);
+    stroke: var(--water-line);
+    stroke-width: 0.5;
+  }
+
+  /* escape path */
+  .escape-path {
+    fill: none;
+    stroke: var(--path);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 8 4;
+    animation: dash 1.5s linear infinite;
+    filter: drop-shadow(0 0 4px rgba(232, 201, 109, 0.5));
+  }
+
+  .escape-path-bg {
+    fill: none;
+    stroke: rgba(232, 201, 109, 0.1);
+    stroke-width: 8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  @keyframes dash {
+    to { stroke-dashoffset: -24; }
+  }
+
+  /* waypoints */
+  .waypoint-ring {
+    fill: none;
+    stroke-width: 1;
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.3; r: 14; }
+    50% { opacity: 0.7; r: 18; }
+  }
+
+  .waypoint-dot {
+    transition: r 0.2s;
+  }
+
+  .zone-danger {
+    fill: rgba(192, 57, 43, 0.06);
+    stroke: rgba(192, 57, 43, 0.2);
+    stroke-width: 0.5;
+    stroke-dasharray: 4 3;
+  }
+
+  .zone-safe {
+    fill: rgba(39, 174, 96, 0.06);
+    stroke: rgba(39, 174, 96, 0.2);
+    stroke-width: 0.5;
+    stroke-dasharray: 4 3;
+  }
+
+  /* SIDEBAR */
+  .sidebar {
+    border-left: 1px solid #1e1e2e;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sidebar::-webkit-scrollbar { width: 3px; }
+  .sidebar::-webkit-scrollbar-track { background: transparent; }
+  .sidebar::-webkit-scrollbar-thumb { background: #2a2a3e; }
+
+  .sidebar-section {
+    border-bottom: 1px solid #1a1a26;
+    padding: 16px;
+  }
+
+  .sidebar-label {
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    color: var(--dim);
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+
+  /* waypoint list */
+  .waypoint-item {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    padding: 8px;
+    border-radius: 2px;
+    transition: background 0.2s;
+    border: 1px solid transparent;
+  }
+
+  .waypoint-item:hover {
+    background: var(--highlight);
+    border-color: rgba(232, 201, 109, 0.15);
+  }
+
+  .waypoint-item.active {
+    background: var(--highlight);
+    border-color: rgba(232, 201, 109, 0.25);
+  }
+
+  .wp-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: bold;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .wp-num.start { background: #1a3a1a; color: var(--safe); border: 1px solid var(--safe); }
+  .wp-num.mid { background: #3a3010; color: var(--accent); border: 1px solid var(--accent); }
+  .wp-num.danger-wp { background: #3a1010; color: var(--danger); border: 1px solid var(--danger); }
+  .wp-num.end { background: #1a2a3a; color: #5ba3d0; border: 1px solid #5ba3d0; }
+
+  .wp-info { flex: 1; }
+
+  .wp-name {
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    color: #e0e0ee;
+    margin-bottom: 2px;
+  }
+
+  .wp-detail {
+    font-size: 10px;
+    color: var(--dim);
+    line-height: 1.5;
+  }
+
+  .wp-tag {
+    display: inline-block;
+    font-size: 9px;
+    padding: 1px 5px;
+    border-radius: 2px;
+    margin-top: 4px;
+  }
+
+  .tag-safe { background: rgba(39,174,96,0.15); color: var(--safe); }
+  .tag-danger { background: rgba(192,57,43,0.15); color: var(--danger); }
+  .tag-caution { background: rgba(232,201,109,0.15); color: var(--accent); }
+
+  /* route stats */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .stat-box {
+    background: #0f0f18;
+    border: 1px solid #1e1e2e;
+    padding: 10px;
+    border-radius: 2px;
+  }
+
+  .stat-val {
+    font-size: 18px;
+    font-weight: bold;
+    color: var(--accent);
+    display: block;
+  }
+
+  .stat-label {
+    font-size: 9px;
+    color: var(--dim);
+    letter-spacing: 0.08em;
+  }
+
+  /* legend */
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 7px;
+    font-size: 10px;
+    color: var(--dim);
+  }
+
+  .legend-line {
+    width: 24px;
+    height: 2px;
+    flex-shrink: 0;
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* team info */
+  .team-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 10px;
+  }
+
+  .team-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .team-name {
+    color: #c0c0d0;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 11px;
+  }
+
+  .team-count {
+    color: var(--dim);
+    margin-left: auto;
+  }
+
+  /* scan line effect */
+  .map-container::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .timestamp {
+    font-size: 9px;
+    color: var(--dim);
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .blink {
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  .zombie-icon {
+    fill: rgba(192, 57, 43, 0.6);
+    font-size: 11px;
+  }
+
+  /* tooltip */
+  .map-tooltip {
+    position: absolute;
+    background: #0f0f1a;
+    border: 1px solid rgba(232,201,109,0.3);
+    padding: 8px 12px;
+    font-size: 11px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+    z-index: 100;
+    max-width: 160px;
+    line-height: 1.6;
+  }
+
+  .map-tooltip.visible { opacity: 1; }
+  .map-tooltip-name {
+    font-family: 'Noto Sans KR', sans-serif;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-title">탈출 동선 — 중계고등학교</div>
+  <div class="header-sub">ESCAPE ROUTE / DAY 01 / 05:20</div>
+  <div class="status-bar">
+    <div class="status-item">팀원 <span>5명</span></div>
+    <div class="status-item">목표 <span>북계구청 임시대피소</span></div>
+    <div class="status-item timestamp">[ <span class="blink">●</span> LIVE ]</div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="map-container" id="mapContainer">
+    <div class="map-tooltip" id="tooltip">
+      <div class="map-tooltip-name" id="ttName"></div>
+      <div id="ttDesc"></div>
+    </div>
+
+    <svg class="map" viewBox="0 0 800 620" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#141420" stroke-width="0.5"/>
+        </pattern>
+        <filter id="glow">
+          <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+          <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <filter id="glow-sm">
+          <feGaussianBlur stdDeviation="1.5" result="coloredBlur"/>
+          <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <marker id="arrow" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="rgba(232,201,109,0.6)"/>
+        </marker>
+      </defs>
+
+      <!-- grid -->
+      <rect width="800" height="620" fill="url(#grid)"/>
+
+      <!-- ── WATER: 중계천 ── -->
+      <rect x="0" y="295" width="800" height="28" fill="#111c28" stroke="#1a2e42" stroke-width="0.5"/>
+      <line x1="0" y1="305" x2="800" y2="305" stroke="#1e3550" stroke-width="0.5" stroke-dasharray="6 4"/>
+      <text x="30" y="312" fill="#2a4060" font-family="'Share Tech Mono'" font-size="8">JUNGGYE STREAM</text>
+
+      <!-- ── ROADS ── -->
+      <!-- 4차선 대로 (동서) -->
+      <rect x="0" y="240" width="800" height="42" fill="#181826" stroke="#222230" stroke-width="0.5"/>
+      <line x1="0" y1="261" x2="800" y2="261" stroke="#2a2a3e" stroke-width="0.5" stroke-dasharray="20 8"/>
+      <text x="650" y="257" fill="#2e2e48" font-family="'Share Tech Mono'" font-size="9">북계대로</text>
+
+      <!-- 세로 대로 (남북) -->
+      <rect x="380" y="0" width="44" height="620" fill="#181826" stroke="#222230" stroke-width="0.5"/>
+      <line x1="402" y1="0" x2="402" y2="620" stroke="#2a2a3e" stroke-width="0.5" stroke-dasharray="20 8"/>
+      <text x="384" y="30" fill="#2e2e48" font-family="'Share Tech Mono'" font-size="8" writing-mode="tb">중계로</text>
+
+      <!-- 작은 골목들 -->
+      <rect x="130" y="0" width="18" height="240" fill="#141422" stroke="#1e1e2e" stroke-width="0.5"/>
+      <rect x="0" y="155" width="380" height="18" fill="#141422" stroke="#1e1e2e" stroke-width="0.5"/>
+      <rect x="424" y="155" width="376" height="18" fill="#141422" stroke="#1e1e2e" stroke-width="0.5"/>
+      <rect x="130" y="330" width="18" height="290" fill="#141422" stroke="#1e1e2e" stroke-width="0.5"/>
+      <rect x="0" y="430" width="380" height="18" fill="#141422" stroke="#1e1e2e" stroke-width="0.5"/>
+      <rect x="424" y="430" width="376" height="18" fill="#141422" stroke="#1e1e2e" stroke-width="0.5"/>
+      <rect x="580" y="0" width="18" height="240" fill="#141422" stroke="#1e1e2e" stroke-width="0.5"/>
+      <rect x="580" y="330" width="18" height="290" fill="#141422" stroke="#1e1e2e" stroke-width="0.5"/>
+
+      <!-- ── BUILDINGS ── -->
+      <!-- 학교 (시작점) -->
+      <g class="building-school" data-id="school">
+        <rect x="20" y="20" width="102" height="128" rx="1"/>
+        <!-- 운동부 건물 -->
+        <rect x="24" y="24" width="40" height="36" rx="0.5" fill="#1a1a30" stroke="#3030a0" stroke-width="0.8"/>
+        <text x="44" y="46" fill="#4040c0" font-family="'Share Tech Mono'" font-size="7" text-anchor="middle">운동부</text>
+        <!-- 본관 -->
+        <rect x="70" y="24" width="46" height="70" rx="0.5" fill="#16162a"/>
+        <rect x="24" y="66" width="40" height="28" rx="0.5" fill="#16162a"/>
+        <text x="71" y="86" fill="#2a2a5a" font-family="'Share Tech Mono'" font-size="8" text-anchor="middle">중계고</text>
+        <!-- 담장 -->
+        <rect x="20" y="20" width="102" height="128" rx="1" fill="none" stroke="#3030a0" stroke-width="1.5" stroke-dasharray="4 2"/>
+      </g>
+
+      <!-- 주택들 좌측 -->
+      <rect x="20" y="175" width="105" height="60" rx="1" class="building"/>
+      <rect x="24" y="179" width="28" height="24" rx="0.5" class="building" fill="#121220"/>
+      <rect x="58" y="179" width="28" height="24" rx="0.5" class="building" fill="#121220"/>
+      <rect x="92" y="179" width="28" height="24" rx="0.5" class="building" fill="#121220"/>
+      <rect x="24" y="207" width="28" height="24" rx="0.5" class="building" fill="#121220"/>
+      <rect x="58" y="207" width="28" height="24" rx="0.5" class="building" fill="#121220"/>
+      <rect x="92" y="207" width="28" height="24" rx="0.5" class="building" fill="#121220"/>
+
+      <!-- 상가 블록 (편의점/분식집 구역) -->
+      <rect x="155" y="330" width="210" height="90" rx="1" class="building"/>
+      <rect x="159" y="334" width="55" height="38" rx="0.5" fill="#141422"/>
+      <rect x="220" y="334" width="55" height="38" rx="0.5" fill="#141422"/>
+      <rect x="281" y="334" width="55" height="38" rx="0.5" fill="#141422"/>
+      <rect x="342" y="334" width="19" height="38" rx="0.5" fill="#141422"/>
+      <!-- 편의점 강조 -->
+      <rect x="159" y="334" width="55" height="38" rx="0.5" fill="#1a1820" stroke="#3a2040" stroke-width="0.8"/>
+      <text x="186" y="357" fill="#4a3060" font-family="'Noto Sans KR'" font-size="8" text-anchor="middle">편의점</text>
+      <!-- 분식집 강조 -->
+      <rect x="220" y="334" width="55" height="38" rx="0.5" fill="#1a1a14" stroke="#3a3820" stroke-width="0.8"/>
+      <text x="247" y="357" fill="#5a5830" font-family="'Noto Sans KR'" font-size="8" text-anchor="middle">정원분식</text>
+
+      <!-- 상가 2층 -->
+      <rect x="159" y="376" width="202" height="40" rx="0.5" class="building" fill="#111118"/>
+
+      <!-- 대피소 - 북계구청 -->
+      <g class="building-key" data-id="shelter">
+        <rect x="460" y="360" width="130" height="80" rx="1"/>
+        <rect x="465" y="365" width="120" height="65" rx="0.5" fill="#131a13"/>
+        <text x="525" y="400" fill="#3a5a3a" font-family="'Noto Sans KR'" font-size="10" font-weight="700" text-anchor="middle">북계구청</text>
+        <text x="525" y="415" fill="#2a4a2a" font-family="'Share Tech Mono'" font-size="8" text-anchor="middle">임시대피소</text>
+        <rect x="460" y="360" width="130" height="80" rx="1" fill="none" stroke="#3a6a3a" stroke-width="1.5" stroke-dasharray="4 2"/>
+      </g>
+
+      <!-- 기타 건물들 -->
+      <rect x="424" y="20" width="148" height="100" rx="1" class="building"/>
+      <rect x="424" y="175" width="148" height="60" rx="1" class="building"/>
+      <rect x="600" y="20" width="178" height="220" rx="1" class="building"/>
+      <rect x="460" y="330" width="112" height="26" rx="1" class="building"/>
+      <rect x="600" y="330" width="178" height="120" rx="1" class="building"/>
+      <rect x="155" y="460" width="210" height="150" rx="1" class="building"/>
+      <rect x="460" y="460" width="318" height="150" rx="1" class="building"/>
+      <rect x="20" y="450" width="102" height="160" rx="1" class="building"/>
+
+      <!-- ── DANGER ZONES ── -->
+      <ellipse cx="71" cy="85" rx="75" ry="90" class="zone-danger"/>
+      <text x="16" y="148" fill="rgba(192,57,43,0.4)" font-family="'Share Tech Mono'" font-size="7">! 학교 위험구역</text>
+
+      <!-- ── ESCAPE PATH ── -->
+      <!-- 담장→북쪽 골목→천변→상가 골목→편의점→분식집→대피소 -->
+      <path class="escape-path-bg"
+        d="M 71 20 L 71 10 L 71 0
+           L 71 0 L 60 0
+           M 122 84 L 148 84
+           L 148 155 L 130 155
+           L 130 240 L 130 295
+           L 130 330
+           L 159 345
+           M 215 353 L 247 353
+           M 276 353 L 380 353
+           L 380 295 L 380 282
+           L 402 282 L 424 282
+           L 424 353 L 460 400"/>
+      <path class="escape-path"
+        d="M 122 84 L 148 84
+           L 148 155 L 130 155
+           L 130 240 L 130 261
+           L 130 295
+           L 130 330
+           L 159 345
+           M 215 353 L 247 353
+           M 276 353 L 380 353
+           L 380 295 L 380 261
+           L 402 261 L 424 261
+           L 424 295 L 424 353 L 460 400"/>
+
+      <!-- 담장 탈출 표시 -->
+      <line x1="122" y1="70" x2="148" y2="70" stroke="rgba(232,201,109,0.5)" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arrow)"/>
+      <text x="132" y="67" fill="rgba(232,201,109,0.5)" font-family="'Share Tech Mono'" font-size="7">담장</text>
+
+      <!-- ── WAYPOINTS ── -->
+
+      <!-- 0: 출발 - 운동부 건물 -->
+      <g class="waypoint" data-name="운동부 건물 (출발)" data-desc="새벽 5:20 출발 / 담장 북쪽으로 탈출" style="cursor:pointer">
+        <circle cx="44" cy="42" r="18" class="waypoint-ring" stroke="var(--safe)" style="animation-delay:0s"/>
+        <circle cx="44" cy="42" r="10" fill="#0a1a0a" stroke="var(--safe)" stroke-width="1.5" class="waypoint-dot"/>
+        <text x="44" y="46" fill="var(--safe)" font-family="'Share Tech Mono'" font-size="9" font-weight="bold" text-anchor="middle">S</text>
+      </g>
+
+      <!-- 1: 담장 탈출 -->
+      <g class="waypoint" data-name="북쪽 담장" data-desc="담장 넘어 탈출 / 2m 높이 / 소리 최소화" style="cursor:pointer">
+        <circle cx="122" cy="84" r="14" class="waypoint-ring" stroke="var(--accent)" style="animation-delay:0.3s"/>
+        <circle cx="122" cy="84" r="8" fill="#1a1208" stroke="var(--accent)" stroke-width="1.5" class="waypoint-dot"/>
+        <text x="122" y="88" fill="var(--accent)" font-family="'Share Tech Mono'" font-size="9" font-weight="bold" text-anchor="middle">1</text>
+      </g>
+
+      <!-- 2: 골목 -->
+      <g class="waypoint" data-name="주택가 골목" data-desc="담장-천변 사이 좁은 골목 / 1열 이동 / 손전등 금지" style="cursor:pointer">
+        <circle cx="130" cy="200" r="14" class="waypoint-ring" stroke="var(--accent)" style="animation-delay:0.6s"/>
+        <circle cx="130" cy="200" r="8" fill="#1a1208" stroke="var(--accent)" stroke-width="1.5" class="waypoint-dot"/>
+        <text x="130" y="204" fill="var(--accent)" font-family="'Share Tech Mono'" font-size="9" font-weight="bold" text-anchor="middle">2</text>
+      </g>
+
+      <!-- 3: 중계천 천변 -->
+      <g class="waypoint" data-name="중계천 천변" data-desc="시야 트임 / 맞은편 화재 목격 / 빠르게 통과" style="cursor:pointer">
+        <circle cx="130" cy="310" r="14" class="waypoint-ring" stroke="#5ba3d0" style="animation-delay:0.9s"/>
+        <circle cx="130" cy="310" r="8" fill="#0a1622" stroke="#5ba3d0" stroke-width="1.5" class="waypoint-dot"/>
+        <text x="130" y="314" fill="#5ba3d0" font-family="'Share Tech Mono'" font-size="9" font-weight="bold" text-anchor="middle">3</text>
+      </g>
+
+      <!-- 4: 편의점 (유리 파손) -->
+      <g class="waypoint" data-name="상가 편의점" data-desc="유리문 파손 / 내부 수색 / 종성 발견 (실외기)" style="cursor:pointer">
+        <circle cx="186" cy="353" r="14" class="waypoint-ring" stroke="var(--danger)" style="animation-delay:1.2s"/>
+        <circle cx="186" cy="353" r="8" fill="#1a0808" stroke="var(--danger)" stroke-width="1.5" class="waypoint-dot"/>
+        <text x="186" y="357" fill="var(--danger)" font-family="'Share Tech Mono'" font-size="9" font-weight="bold" text-anchor="middle">4</text>
+      </g>
+
+      <!-- 5: 분식집 -->
+      <g class="waypoint" data-name="정원분식" data-desc="정원 부모님 쪽지 발견 / 2분 정차 / 보급" style="cursor:pointer">
+        <circle cx="247" cy="353" r="14" class="waypoint-ring" stroke="var(--accent)" style="animation-delay:1.5s"/>
+        <circle cx="247" cy="353" r="8" fill="#1a1808" stroke="var(--accent)" stroke-width="1.5" class="waypoint-dot"/>
+        <text x="247" y="357" fill="var(--accent)" font-family="'Share Tech Mono'" font-size="9" font-weight="bold" text-anchor="middle">5</text>
+      </g>
+
+      <!-- 6: 대피소 -->
+      <g class="waypoint" data-name="북계구청 임시대피소" data-desc="목표 지점 / 추정 도착 07:00 / 정원 부모님 대기 중" style="cursor:pointer">
+        <circle cx="525" cy="400" r="18" class="waypoint-ring" stroke="var(--safe)" style="animation-delay:1.8s"/>
+        <circle cx="525" cy="400" r="10" fill="#0a1a0a" stroke="var(--safe)" stroke-width="2" class="waypoint-dot" filter="url(#glow-sm)"/>
+        <text x="525" y="404" fill="var(--safe)" font-family="'Share Tech Mono'" font-size="9" font-weight="bold" text-anchor="middle">END</text>
+      </g>
+
+      <!-- ── ZOMBIE MARKERS ── -->
+      <text x="60" y="200" fill="rgba(192,57,43,0.5)" font-size="13">✕</text>
+      <text x="85" y="270" fill="rgba(192,57,43,0.4)" font-size="11">✕</text>
+      <text x="300" y="220" fill="rgba(192,57,43,0.35)" font-size="12">✕</text>
+      <text x="500" y="200" fill="rgba(192,57,43,0.3)" font-size="10">✕</text>
+      <text x="200" y="480" fill="rgba(192,57,43,0.4)" font-size="12">✕</text>
+      <text x="350" y="500" fill="rgba(192,57,43,0.3)" font-size="10">✕</text>
+
+      <!-- 종성 위치 (실외기) -->
+      <circle cx="186" cy="328" r="5" fill="rgba(232,201,109,0.3)" stroke="rgba(232,201,109,0.6)" stroke-width="1" stroke-dasharray="2 1"/>
+      <text x="186" y="325" fill="rgba(232,201,109,0.7)" font-family="'Share Tech Mono'" font-size="7" text-anchor="middle">종성↑</text>
+
+      <!-- 화재 표시 -->
+      <text x="470" y="280" fill="rgba(192,57,43,0.5)" font-size="14">🔥</text>
+      <text x="462" y="295" fill="rgba(192,57,43,0.35)" font-family="'Share Tech Mono'" font-size="7">화재</text>
+
+      <!-- 방향 나침반 -->
+      <g transform="translate(750, 570)">
+        <circle cx="0" cy="0" r="18" fill="#0f0f18" stroke="#2a2a3e" stroke-width="1"/>
+        <text x="0" y="-6" fill="#c0c0d0" font-family="'Share Tech Mono'" font-size="9" text-anchor="middle">N</text>
+        <line x1="0" y1="-14" x2="0" y2="14" stroke="#3a3a5a" stroke-width="0.5"/>
+        <line x1="-14" y1="0" x2="14" y2="0" stroke="#3a3a5a" stroke-width="0.5"/>
+        <polygon points="0,-12 3,-3 -3,-3" fill="var(--accent)"/>
+        <polygon points="0,12 3,3 -3,3" fill="#3a3a5a"/>
+      </g>
+
+      <!-- 스케일 바 -->
+      <g transform="translate(30, 590)">
+        <line x1="0" y1="0" x2="60" y2="0" stroke="#3a3a5a" stroke-width="1"/>
+        <line x1="0" y1="-4" x2="0" y2="4" stroke="#3a3a5a" stroke-width="1"/>
+        <line x1="60" y1="-4" x2="60" y2="4" stroke="#3a3a5a" stroke-width="1"/>
+        <text x="30" y="-7" fill="#3a3a5a" font-family="'Share Tech Mono'" font-size="8" text-anchor="middle">300m</text>
+      </g>
+
+      <!-- 라벨들 -->
+      <text x="44" y="12" fill="#3030a0" font-family="'Noto Sans KR'" font-size="8" text-anchor="middle">중계고등학교</text>
+      <text x="525" y="350" fill="#3a5a3a" font-family="'Noto Sans KR'" font-size="9" text-anchor="middle">북계구청</text>
+      <text x="680" y="210" fill="#252535" font-family="'Share Tech Mono'" font-size="8">아파트단지</text>
+      <text x="490" y="100" fill="#252535" font-family="'Share Tech Mono'" font-size="8">상업지구</text>
+    </svg>
+  </div>
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <!-- 경유지 목록 -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">// 탈출 경로</div>
+
+      <div class="waypoint-item active" onclick="highlight(this, 'school')">
+        <div class="wp-num start">S</div>
+        <div class="wp-info">
+          <div class="wp-name">운동부 건물 (출발)</div>
+          <div class="wp-detail">05:20 출발 / 양궁장 → 북쪽 담장</div>
+          <span class="wp-tag tag-safe">출발점</span>
+        </div>
+      </div>
+
+      <div class="waypoint-item" onclick="highlight(this)">
+        <div class="wp-num mid">1</div>
+        <div class="wp-info">
+          <div class="wp-name">북쪽 담장</div>
+          <div class="wp-detail">높이 2m / 발소리 최소화<br>성훈 마지막으로 넘음</div>
+          <span class="wp-tag tag-caution">주의</span>
+        </div>
+      </div>
+
+      <div class="waypoint-item" onclick="highlight(this)">
+        <div class="wp-num mid">2</div>
+        <div class="wp-info">
+          <div class="wp-name">주택가 골목</div>
+          <div class="wp-detail">담장~천변 사이 / 폭 1.2m<br>1열 이동 / 손전등 금지</div>
+          <span class="wp-tag tag-caution">소리 주의</span>
+        </div>
+      </div>
+
+      <div class="waypoint-item" onclick="highlight(this)">
+        <div class="wp-num mid">3</div>
+        <div class="wp-info">
+          <div class="wp-name">중계천 천변</div>
+          <div class="wp-detail">시야 트임 / 위험 노출<br>맞은편 화재 목격 (리키)<br>빠르게 통과</div>
+          <span class="wp-tag tag-danger">위험구간</span>
+        </div>
+      </div>
+
+      <div class="waypoint-item" onclick="highlight(this)">
+        <div class="wp-num danger-wp">4</div>
+        <div class="wp-info">
+          <div class="wp-name">상가 편의점</div>
+          <div class="wp-detail">유리문 파손 / 내부 수색<br>종성 발견 (건물 실외기 위)<br>보급: 생수·에너지바</div>
+          <span class="wp-tag tag-danger">종성 구조</span>
+        </div>
+      </div>
+
+      <div class="waypoint-item" onclick="highlight(this)">
+        <div class="wp-num mid">5</div>
+        <div class="wp-info">
+          <div class="wp-name">정원분식</div>
+          <div class="wp-detail">정원 부모님 쪽지 발견<br>"살아있으면 꼭 와"</div>
+          <span class="wp-tag tag-caution">감정 분기점</span>
+        </div>
+      </div>
+
+      <div class="waypoint-item" onclick="highlight(this, 'shelter')">
+        <div class="wp-num end">E</div>
+        <div class="wp-info">
+          <div class="wp-name">북계구청 임시대피소</div>
+          <div class="wp-detail">추정 도착 07:00~<br>정원 부모님 대기 중<br>중계로 경유 / 약 1.2km</div>
+          <span class="wp-tag tag-safe">목표 지점</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 경로 통계 -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">// 경로 데이터</div>
+      <div class="stat-grid">
+        <div class="stat-box">
+          <span class="stat-val">1.2㎞</span>
+          <span class="stat-label">총 이동거리</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val">~90분</span>
+          <span class="stat-label">예상 소요</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val">5명</span>
+          <span class="stat-label">팀 인원</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val">4차선</span>
+          <span class="stat-label">대로 우회</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 팀 구성 -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">// 팀 구성</div>
+      <div class="team-row">
+        <div class="team-dot" style="background:#e8c96d"></div>
+        <div class="team-name">김선우</div>
+        <div class="team-count">2학년 / 리더</div>
+      </div>
+      <div class="team-row">
+        <div class="team-dot" style="background:#8a9ad0"></div>
+        <div class="team-name">박성훈</div>
+        <div class="team-count">3학년 / 양궁</div>
+      </div>
+      <div class="team-row">
+        <div class="team-dot" style="background:#c0d890"></div>
+        <div class="team-name">양정원</div>
+        <div class="team-count">1학년 / 태권도</div>
+      </div>
+      <div class="team-row">
+        <div class="team-dot" style="background:#d090c0"></div>
+        <div class="team-name">니시무라 리키</div>
+        <div class="team-count">1학년 / 유도</div>
+      </div>
+      <div class="team-row">
+        <div class="team-dot" style="background:#90c0d0"></div>
+        <div class="team-name">심재윤</div>
+        <div class="team-count">3학년 / 축구</div>
+      </div>
+      <div class="team-row" style="margin-top:6px; padding-top:6px; border-top:1px solid #1a1a26">
+        <div class="team-dot" style="background:#e8c96d; opacity:0.5"></div>
+        <div class="team-name" style="color:#8a8a9a">박종성</div>
+        <div class="team-count">합류 (웨이포인트 4)</div>
+      </div>
+    </div>
+
+    <!-- 범례 -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">// 범례</div>
+      <div class="legend-item">
+        <div class="legend-line" style="background:var(--path); box-shadow:0 0 4px rgba(232,201,109,0.5)"></div>
+        <span>탈출 동선</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background:var(--safe); box-shadow:0 0 4px rgba(39,174,96,0.5)"></div>
+        <span>출발 / 목표 지점</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background:var(--accent)"></div>
+        <span>경유지</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background:var(--danger)"></div>
+        <span>위험 / 교전 지점</span>
+      </div>
+      <div class="legend-item">
+        <span style="color:rgba(192,57,43,0.7); font-size:12px">✕</span>
+        <span>좀비 목격 지점</span>
+      </div>
+      <div class="legend-item">
+        <span style="font-size:12px">🔥</span>
+        <span>화재 발생 지점</span>
+      </div>
+    </div>
+
+    <!-- 주의사항 -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">// 이동 수칙</div>
+      <div style="font-size:10px; color:var(--dim); line-height:1.9">
+        <div>— 손전등 사용 금지</div>
+        <div>— 큰 도로 우회 원칙</div>
+        <div>— 1열 종대 이동</div>
+        <div>— 성훈 후방 엄호</div>
+        <div>— 폰 방해금지모드 유지</div>
+        <div>— 분리 시 구청으로 집결</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // waypoint hover tooltip
+  const tooltip = document.getElementById('tooltip');
+  const ttName = document.getElementById('ttName');
+  const ttDesc = document.getElementById('ttDesc');
+  const container = document.getElementById('mapContainer');
+
+  document.querySelectorAll('.waypoint').forEach(wp => {
+    wp.addEventListener('mouseenter', (e) => {
+      ttName.textContent = wp.dataset.name;
+      ttDesc.textContent = wp.dataset.desc;
+      tooltip.classList.add('visible');
+    });
+    wp.addEventListener('mousemove', (e) => {
+      const rect = container.getBoundingClientRect();
+      let x = e.clientX - rect.left + 12;
+      let y = e.clientY - rect.top + 12;
+      if (x + 170 > rect.width) x -= 180;
+      tooltip.style.left = x + 'px';
+      tooltip.style.top = y + 'px';
+    });
+    wp.addEventListener('mouseleave', () => {
+      tooltip.classList.remove('visible');
+    });
+  });
+
+  // sidebar item highlight
+  function highlight(el, id) {
+    document.querySelectorAll('.waypoint-item').forEach(i => i.classList.remove('active'));
+    el.classList.add('active');
+  }
+</script>
+
+</body>
+</html>
